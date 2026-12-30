@@ -189,7 +189,7 @@ final class CallSession {
 
     private void connect() {
         if (!pageReady || !wanted || connected || web == null) return;
-        web.evaluateJavascript("document.querySelector('#password').value=" + JSONObject.quote(secret) + ";document.querySelector('#start').click()", null);
+        web.evaluateJavascript("window.caller=" + JSONObject.quote(number) + ";document.querySelector('#password').value=" + JSONObject.quote(secret) + ";document.querySelector('#start').click()", null);
         ui.postDelayed(() -> { if (!connected) finish("voice service did not connect, call left ringing"); }, 25_000);
     }
 

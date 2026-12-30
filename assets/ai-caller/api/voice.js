@@ -1,4 +1,5 @@
 // Starts a voice conversation, for the test page and for phone calls.
+import { approvalTool, approvalsOn } from "../lib/approvals.js";
 import { VOICE_BACKEND, VOICE_GREETING, VOICE_INSTRUCTIONS } from "../lib/instructions.js";
 import { callLimit, db, voiceOk, withinLimit } from "../lib/leads.js";
 
@@ -22,7 +23,8 @@ export default async function handler(req, res) {
           instructions: VOICE_INSTRUCTIONS,
           audio: { output: { voice } },
           // Without a backend the model waits forever on questions it hands over.
-          delegation: { type: "responses", responses: { model: process.env.OPENAI_MODEL || "gpt-6-luna", instructions: VOICE_BACKEND } },
+          delegation: { type: "responses", responses: { model: process.env.OPENAI_MODEL || "gpt-6-luna", instructions: VOICE_BACKEND,
+            ...(approvalsOn() && { tools: [approvalTool()], parallel_tool_calls: false }) } },
           input: [{ type: "message", role: "developer", content: [{ type: "input_text", text: VOICE_GREETING }] }],
         },
         transport: { type: "webrtc", sdp },
