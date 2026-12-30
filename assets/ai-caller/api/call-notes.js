@@ -1,6 +1,6 @@
 // After the phone assistant takes a call: pulls out the details for the daily emails. The conversation itself is not stored.
 // GET lists the last 20 calls.
-import { FIELDS, callEmail, db, ensureTables, mergeDetails, localTime, sendMail, voiceOk } from "../lib/leads.js";
+import { FIELDS, callEmail, callLimit, db, ensureTables, localTime, mergeDetails, secretOk, sendMail, withinLimit } from "../lib/leads.js";
 
 const SCHEMA = {
   name: "call_notes",
@@ -37,7 +37,8 @@ async function readDetails(transcript) {
 }
 
 export default async function handler(req, res) {
-  if (!voiceOk(req)) return res.status(401).json({ error: "Not allowed" });
+  // Not the voice password: that one is for the test page and must not open client notes.
+  if (!secretOk(req.headers["x-api-key"], process.env.REPLY_SECRET)) return res.status(401).json({ error: "Not allowed" });
   if (req.method === "GET") {
     const sql = db();
     await ensureTables(sql);
@@ -50,11 +51,14 @@ export default async function handler(req, res) {
     !(at > 0 && at < 4e12) || !(seconds >= 0 && seconds < 3600)) return res.status(400).json({ error: "Missing or wrong call details" });
 
   let out = { enquiry: false, follow_up: true, need: "The AI took this call but the details could not be read, please call back" };
-  if (transcript.trim()) {
-    try { out = await readDetails(transcript); } catch (e) { console.error("call-notes: AI failed, saved without details:", e.message); }
-  } else out.need = "Caller did not speak to the AI, please check";
   const sql = db();
   await ensureTables(sql);
+  if (transcript.trim()) {
+    try {
+      if (!(await withinLimit(sql, "notes", callLimit()))) throw new Error("daily limit reached");
+      out = await readDetails(transcript);
+    } catch (e) { console.error("call-notes: AI failed, saved without details:", e.message); }
+  } else out.need = "Caller did not speak to the AI, please check";
   // Own key: the missed-call sync rewrites "call:" rows. Hidden numbers get one row per call.
   const chat = `${test === true ? "test:" : ""}aicall:${number.slice(-10) || at}`;
   const sender = number || "Hidden number";

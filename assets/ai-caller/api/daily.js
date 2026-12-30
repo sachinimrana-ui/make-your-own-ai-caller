@@ -1,11 +1,12 @@
 // Vercel cron (time in vercel.json, in UTC): emails enquiries and requests that are new or changed since the last email.
-import { TIME_ZONE, buildWorkbook, db, ensureTables, secretOk, sendCallNotes } from "../lib/leads.js";
+import { TIME_ZONE, buildWorkbook, db, deleteOld, ensureTables, secretOk, sendCallNotes } from "../lib/leads.js";
 
 export default async function handler(req, res) {
   if (!secretOk(req.headers.authorization, process.env.CRON_SECRET && `Bearer ${process.env.CRON_SECRET}`))
     return res.status(401).json({ error: "Not allowed" });
   const sql = db();
   await ensureTables(sql);
+  await deleteOld(sql).catch((e) => console.error("daily: old data not deleted:", e.message));
   const callNotes = await sendCallNotes(sql).catch((e) => (console.error("daily: call notes failed:", e.message), "failed"));
   const [{ now }] = await sql`select now()::text as now`;
   const rows = await sql`select * from leads
