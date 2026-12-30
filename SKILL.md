@@ -15,6 +15,7 @@ All code is in `assets/ai-caller`. Copy it to a work folder first; do not edit i
 | Call helper: answers the call and carries its sound; runs on the phone as the shell user | `call-bridge/` |
 | What the AI knows: facts, price list, times | `lib/business.js` |
 | How it behaves | `lib/instructions.js` |
+| Voice test page; everything in `public/` is visible to anyone, so put nothing else there | `public/voice.html` |
 | Service on Vercel: `reply`, `voice`, `call-notes`, `missed`, `daily`, `approval`, `telegram` | `api/`, `lib/leads.js` |
 
 **Why a helper:** Android does not let ordinary apps hear or speak on a SIM call. The shell user, which USB debugging gives you on your own phone, can on some phones. No root is needed.
@@ -56,7 +57,7 @@ Tell the user all of this:
 4. **Try the voice** in a browser at `/voice.html` before touching the phone.
 5. **Owner approval (optional).** The AI quotes from the price list, but a booking or a lower price needs the owner's tap on Telegram during the call.
    - The user makes a bot with @BotFather, then adds `TELEGRAM_BOT_TOKEN` and `TELEGRAM_SECRET` (long random, letters and digits only) in Vercel. Deploy.
-   - The user runs this in their own terminal, so the token stays out of the chat: `curl "https://api.telegram.org/bot<TOKEN>/setWebhook" -d "url=https://<project>.vercel.app/api/telegram" -d "secret_token=<TELEGRAM_SECRET>"`
+   - Connect the bot: `curl -H "X-Api-Key: <REPLY_SECRET>" https://<project>.vercel.app/api/telegram`. The service uses its own copy of the token, so nobody types it.
    - The owner sends `/start` to the bot. It answers with a number: add it as `OWNER_CHAT_ID` and deploy again.
    - Test at `/voice.html`: approve once, reject once, and once do nothing. After 30 seconds the AI must say that the team will confirm.
 6. **Build the app.** Edit `phone-app/src/dev/aicaller/app/Config.java`, run `sh phone-app/build.sh`, then `adb install -r phone-app/ai-caller.apk`. Back up the keystore it makes and never publish it.

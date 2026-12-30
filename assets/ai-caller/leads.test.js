@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { buildWorkbook, deleteOld, mergeDetails, secretOk, withinLimit } from "./lib/leads.js";
 import { VOICE_GREETING } from "./lib/instructions.js";
 import callNotes from "./api/call-notes.js";
@@ -100,3 +100,6 @@ test("the launcher looks for the same script it starts", () => {
 });
 
 test("the greeting tells callers they speak to an automated assistant", () => assert.match(VOICE_GREETING, /automated assistant/));
+
+test("only the voice page is in the public folder, so Vercel never serves the instructions or prices", () =>
+  assert.deepEqual(readdirSync(new URL("./public", import.meta.url)), ["voice.html"]));

@@ -1,4 +1,5 @@
 // Telegram sends the owner's taps here. /start tells a new owner their chat number, needed for OWNER_CHAT_ID.
+// GET with the service password connects the bot to this address, so nobody has to handle the bot token.
 import { WAIT_S, ownerText, telegram } from "../lib/approvals.js";
 import { db, secretOk } from "../lib/leads.js";
 
@@ -10,6 +11,16 @@ const RESULT = {
 };
 
 export default async function handler(req, res) {
+  if (req.method === "GET") {
+    if (!secretOk(req.headers["x-api-key"], process.env.REPLY_SECRET)) return res.status(401).json({ error: "Not allowed" });
+    try {
+      await telegram("setWebhook", {
+        url: `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}/api/telegram`,
+        secret_token: process.env.TELEGRAM_SECRET, allowed_updates: ["message", "callback_query"],
+      });
+      return res.json({ connected: true, ownerSet: Boolean(process.env.OWNER_CHAT_ID) });
+    } catch (e) { return res.status(502).json({ error: e.message }); }
+  }
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   if (!secretOk(req.headers["x-telegram-bot-api-secret-token"], process.env.TELEGRAM_SECRET)) return res.status(401).json({ error: "Not allowed" });
   const { message, callback_query: tap } = req.body ?? {};

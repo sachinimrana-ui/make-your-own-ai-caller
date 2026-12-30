@@ -83,6 +83,16 @@ test("strangers cannot ask or approve", async () => {
   assert.equal((await ask({ request: { ...want, item: "phd" } })).code, 400);
 });
 
+test("connecting the bot needs the service password and passes the secret on", async () => {
+  Object.assign(process.env, { REPLY_SECRET: "r", VERCEL_PROJECT_PRODUCTION_URL: "demo.test" });
+  const get = async (key) => { const out = { code: 200 }; const res = { status: (c) => ((out.code = c), res), json: (b) => ((out.body = b), res) }; await webhook({ method: "GET", headers: { "x-api-key": key } }, res); return out; };
+  const before = sent.length;
+  assert.equal((await get("p")).code, 401);
+  assert.equal(sent.length, before);
+  assert.equal((await get("r")).body.connected, true);
+  assert.deepEqual([sent.at(-1).method, sent.at(-1).url, sent.at(-1).secret_token], ["setWebhook", "https://demo.test/api/telegram", "s"]);
+});
+
 test("if Telegram is down nothing stays open", async () => {
   telegramUp = false;
   assert.equal((await ask({ request: want })).code, 502);
