@@ -1,6 +1,6 @@
 // Starts a voice conversation, for the test page and for phone calls.
 import { VOICE_BACKEND, VOICE_GREETING, VOICE_INSTRUCTIONS } from "../lib/instructions.js";
-import { voiceOk } from "../lib/leads.js";
+import { callLimit, db, voiceOk, withinLimit } from "../lib/leads.js";
 
 const VOICES = ["nira", "aabha"]; // Hindi, Indian English
 
@@ -11,6 +11,7 @@ export default async function handler(req, res) {
   if (typeof sdp !== "string" || !sdp.trim() || sdp.length > 60_000 || !VOICES.includes(voice))
     return res.status(400).json({ error: "Missing call details" });
   try {
+    if (!(await withinLimit(db(), "voice", callLimit()))) return res.status(429).json({ error: "Today's limit for AI calls is reached." });
     const r = await fetch("https://api.openai.com/v1/live/sessions", {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },

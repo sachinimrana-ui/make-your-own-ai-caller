@@ -25,7 +25,7 @@ import java.util.Base64;
  * "phone" as an extra last word: work with the AI Caller app on this phone instead of the laptop.
  */
 public final class Bridge {
-    private static volatile boolean answer, stop;
+    private static volatile boolean answer, answered, stop;
     private static volatile AudioTrack track;
     private static InputStream from = System.in;
     private static PrintStream events = System.err, sound = System.out;
@@ -105,7 +105,7 @@ public final class Bridge {
         telecom.acceptRingingCall(); // only ever accepts a ringing call, so it cannot disturb one the coordinator has just taken
         for (int i = 0; i < 24; i++) {
             String state = CallTest.call()[0];
-            if (state.equals("2")) return true;
+            if (state.equals("2")) return answered = true;
             if (i == 8 && state.equals("1")) Shell.run("input", "keyevent", "79");
             Thread.sleep(200);
         }
@@ -152,7 +152,8 @@ public final class Bridge {
         stop = true; // never leave a caller on a silent line
     }
 
-    static void hangUp() throws Exception { if (track != null && CallTest.call()[0].equals("2")) Shell.run("input", "keyevent", "6"); }
+    /** Only a call this program took: never one that a person answered. */
+    static void hangUp() throws Exception { if ((answered || track != null) && CallTest.call()[0].equals("2")) Shell.run("input", "keyevent", "6"); }
 
     static void event(String s) { events.println("@" + s); if (onPhone) System.err.println(s.replaceAll("\\d(?=\\d{4})", "*")); }
 }

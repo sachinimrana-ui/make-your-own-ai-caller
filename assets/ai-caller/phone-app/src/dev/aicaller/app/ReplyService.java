@@ -166,6 +166,7 @@ public class ReplyService extends NotificationListenerService {
                 JSONObject r = replies.getJSONObject(i);
                 int min = r.optInt("delay", 0), max = Math.max(min, r.optInt("delayMax", min));
                 Thread.sleep(1000L * (min + (int) (Math.random() * (max - min + 1))));
+                if (!p.getBoolean("on", false)) { log(this, "Switched off, reply to " + title + " not sent"); return; }
                 // Remembered before sending, because WhatsApp shows it back to us straight away.
                 past.put(new JSONArray().put(System.currentTimeMillis()).put(r.getString("message")));
                 while (past.length() > 2 * Guard.MAX_REPLIES) past.remove(0);

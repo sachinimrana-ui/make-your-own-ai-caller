@@ -10,7 +10,7 @@ public class CallReceiver extends BroadcastReceiver {
     public void onReceive(Context c, Intent i) {
         int port = i.getIntExtra("port", 0);
         String token = i.getStringExtra("token");
-        if (port <= 0 || token == null || !ReplyService.prefs(c).getBoolean("ai", true)) return;
+        if (port <= 0 || token == null || !ReplyService.prefs(c).getBoolean("ai", false)) return;
         new CallSession(c.getApplicationContext(), port, token).start();
     }
 }

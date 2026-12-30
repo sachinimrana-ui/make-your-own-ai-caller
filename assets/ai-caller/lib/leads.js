@@ -21,6 +21,34 @@ export async function ensureTables(sql) {
     id bigserial primary key, chat text not null, message text not null, reply text not null,
     at timestamptz not null default now())`;
   await sql`create index if not exists messages_chat on messages (chat, id desc)`;
+  await sql`create table if not exists ai_usage (day date not null, kind text not null, n int not null, primary key (day, kind))`;
+}
+
+/** A whole number from the settings; missing or wrong values give the default. */
+const setting = (name, fallback) => (/^[0-9]+$/.test(process.env[name] ?? "") ? Number(process.env[name]) : fallback);
+export const callLimit = () => setting("DAILY_CALL_LIMIT", 100);
+export const replyLimit = () => setting("DAILY_REPLY_LIMIT", 500);
+
+/** Counts one paid AI request; false once today's limit (UTC day) is used up. */
+export async function withinLimit(sql, kind, max) {
+  const count = () => sql`insert into ai_usage (day, kind, n) values (current_date, ${kind}, 1)
+    on conflict (day, kind) do update set n = ai_usage.n + 1 returning n`;
+  const [{ n }] = await count().catch(async (e) => {
+    if (e.code !== "42P01") throw e; // table not made yet; checked only then, because a ringing call cannot wait
+    await ensureTables(sql);
+    return count();
+  });
+  return n <= max;
+}
+
+/** Deletes customer data that nobody has touched for KEEP_DAYS days. */
+export async function deleteOld(sql) {
+  const days = Math.max(1, setting("KEEP_DAYS", 90));
+  await sql.transaction([
+    sql`delete from messages where at < now() - make_interval(days => ${days}::int)`,
+    sql`delete from leads where updated_at < now() - make_interval(days => ${days}::int)`,
+    sql`delete from ai_usage where day < current_date - 90`,
+  ]);
 }
 
 // CALL_MAIL_TO can hold several addresses, separated by commas.
@@ -69,7 +97,7 @@ export function secretOk(given, expected) {
   return timingSafeEqual(h(given), h(expected));
 }
 
-/** The voice page and laptop use the voice password; the phone app uses its own service password. */
+/** Starting a voice call only: the test page uses the voice password, the phone app its own service password. */
 export const voiceOk = (req) => ["x-voice-password", "x-api-key"].some((h) =>
   secretOk(req.headers[h], process.env.VOICE_PASSWORD) || secretOk(req.headers[h], process.env.REPLY_SECRET));
 

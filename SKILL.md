@@ -26,7 +26,9 @@ Tell the user all of this:
 - **It costs money per minute** for the voice model. Calls stop at 5 minutes or after 45 seconds of silence.
 - **USB debugging stays on.** Any computer they approve can control the phone. Use a spare phone, not a personal one.
 - **A phone restart stops AI calls** until the phone is connected to a computer once.
-- **The law:** callers must hear that it is an automated assistant and that the call is noted. Rules on recording, consent and automated messages differ by country; the user must check theirs.
+- **A voice session starts on the first ring,** so it is ready by the 4th. Calls that a person picks up can cost a little too.
+- **Android updates can break it,** and it cannot go on Google Play: it uses hidden Android parts, call-log and SMS permissions.
+- **The law:** callers must hear that it is an automated assistant and that the call is noted. Rules on recording, consent and automated messages differ by country; the user must check theirs (in India, also the TRAI rules on business SMS). A business using this needs its own privacy notice.
 - **WhatsApp** replies go through the phone's own notifications, not an official WhatsApp service. WhatsApp may restrict accounts that automate.
 
 ## Set up
@@ -46,12 +48,14 @@ Tell the user all of this:
    | `RESEND_API_KEY`, `MAIL_FROM` | email sending from a verified domain |
    | `REPORT_TO`, `CALL_MAIL_TO` | who gets the Excel and the call notes (`CALL_MAIL_TO` can hold several, with commas) |
    | `OFFICE_PHONE`, `TIME_ZONE` | optional, for example `Asia/Kolkata` |
+   | `DAILY_CALL_LIMIT`, `DAILY_REPLY_LIMIT` | optional, AI calls (100) and WhatsApp replies (500) a day; after that calls just ring and WhatsApp gets a fixed polite reply |
+   | `KEEP_DAYS` | optional, customer data untouched for this many days is deleted (90) |
 
    Set the daily email time in `vercel.json` (UTC). Run `npm ci && npm test`, then `npx vercel --prod`.
 4. **Try the voice** in a browser at `/voice.html` before touching the phone.
 5. **Build the app.** Edit `phone-app/src/dev/aicaller/app/Config.java`, run `sh phone-app/build.sh`, then `adb install -r phone-app/ai-caller.apk`. Back up the keystore it makes and never publish it.
-6. **On the phone,** the user types the service password, turns on notification access and the switches they want, and sets battery use to unrestricted. AI calls are ON by default; WhatsApp replies and SMS are off.
-7. **Start the helper:** `node call-bridge/run.cjs`. It copies the helper over and starts it. After that the cable can come out.
+6. **On the phone,** the user types the service password, turns on notification access and the switches they want, and sets battery use to unrestricted. All three switches (AI calls, WhatsApp, SMS) are off until the user turns them on.
+7. **Start the helper:** `node call-bridge/run.cjs`. It copies the helper over and starts it. After that the cable can come out. **For testing, start it with `ONLY_NUMBER` set to the 10 last digits of the tester's phone,** so real callers never reach the AI. To go live, end `ai-calls.sh` and `Bridge` on the phone (or restart it) and start `run.cjs` again without `ONLY_NUMBER`.
 
 ## Test, in this order
 
@@ -73,7 +77,7 @@ Ask before turning anything on for real callers.
 | Bot answers itself on WhatsApp | WhatsApp shows our replies as sender "You"; keep the checks in `Guard.java` and `api/reply.js` |
 | No WhatsApp replies | Notification access lost, text left in the "Test mode" box, or the chat was paused 12 hours by the loop guard |
 
-`sh scripts/check.sh https://your-project.vercel.app` checks everything and changes nothing. In Git Bash on Windows, set `MSYS_NO_PATHCONV=1` for `adb` paths.
+`sh scripts/check.sh https://your-project.vercel.app`, run from this skill's own folder (it is not in `assets/ai-caller`), checks everything and changes nothing. In Git Bash on Windows, set `MSYS_NO_PATHCONV=1` for `adb` paths.
 
 ## Rules
 

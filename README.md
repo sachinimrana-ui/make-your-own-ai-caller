@@ -29,11 +29,11 @@ Android does not let ordinary apps hear or speak on a SIM call. A small helper, 
 
 ## Please read first
 
-- **It may not work on your phone.** It uses parts of Android that are not public, and has been used on only one phone (Android 16). The skill tests yours first.
+- **It may not work on your phone.** It uses parts of Android that are not public, so an Android update can break it and it cannot go on Google Play. It has been used on only one phone (Android 16). The skill tests yours first.
 - **Use a spare phone.** USB debugging has to stay on.
 - **After a phone restart,** connect the phone to a computer once to start AI calls again.
-- **Tell your callers.** The greeting says it is an automated assistant and that the call is noted. Keep that, and check the rules on consent and automated messages in your country.
-- **Caller details leave the phone.** They go to OpenAI, your database and your email. The call conversation itself is not stored by this code; WhatsApp messages are.
+- **Tell your callers.** The greeting says it is an automated assistant and that the call is noted. Only the AI's instructions make it say so, so test it after every change. Check the rules on consent, automated messages and business SMS in your country.
+- **Caller details leave the phone.** They go to OpenAI, your database and your email. The call conversation itself is not stored by this code; WhatsApp messages are. Data untouched for 90 days is deleted (`KEEP_DAYS`). You need your own privacy notice.
 - **WhatsApp replies are not an official WhatsApp feature.** WhatsApp may restrict accounts that automate.
 - **Set a spending limit** on your OpenAI key.
 

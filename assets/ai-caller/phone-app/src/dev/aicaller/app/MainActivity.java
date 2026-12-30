@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
         ai.setText("AI answers calls after 4 rings");
         ai.setTextSize(18);
         ai.setMinHeight(pad * 3);
-        ai.setChecked(p.getBoolean("ai", true));
+        ai.setChecked(p.getBoolean("ai", false));
         ai.setOnCheckedChangeListener((v, c) -> {
             p.edit().putBoolean("ai", c).apply();
             ReplyService.log(this, c ? "AI calls ON" : "AI calls OFF");
