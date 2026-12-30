@@ -1,0 +1,12 @@
+{
+  "name": "ai-caller",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "exceljs": "^4.4.0"
+  }
+}

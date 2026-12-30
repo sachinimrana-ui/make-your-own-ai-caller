@@ -1,0 +1,109 @@
+import { timingSafeEqual, createHash } from "node:crypto";
+import { neon } from "@neondatabase/serverless";
+import ExcelJS from "exceljs";
+
+export const FALLBACK =
+  `Thank you for your message. Our team will get back to you shortly.${process.env.OFFICE_PHONE ? ` For anything urgent, please call ${process.env.OFFICE_PHONE}.` : ""}`;
+
+export const FIELDS = ["name", "company", "city", "service", "dates", "callback", "need"];
+
+export const db = () => neon(process.env.DATABASE_URL);
+
+export async function ensureTables(sql) {
+  await sql`create table if not exists leads (
+    chat text primary key, sender text not null, is_test boolean not null default false,
+    enquiry boolean not null default false, follow_up boolean not null default false,
+    details jsonb not null default '{}', last_message text not null default '',
+    first_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+    reported_at timestamptz)`;
+  await sql`alter table leads add column if not exists mailed_at timestamptz`;
+  await sql`create table if not exists messages (
+    id bigserial primary key, chat text not null, message text not null, reply text not null,
+    at timestamptz not null default now())`;
+  await sql`create index if not exists messages_chat on messages (chat, id desc)`;
+}
+
+// CALL_MAIL_TO can hold several addresses, separated by commas.
+const callMailTo = () => (process.env.CALL_MAIL_TO || process.env.REPORT_TO || "").split(",").map((s) => s.trim()).filter(Boolean);
+
+/** One email with the notes of every AI call in rows. */
+export function callEmail(rows) {
+  const line = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+  const notes = rows.map((r, i) => {
+    const d = r.details ?? {};
+    const fields = [["Name", d.name], ["Company", d.company], ["City", d.city], ["Service", d.service],
+      ["Preferred dates", d.dates], ["Called from", r.sender], ["Callback number", d.callback], ["What they need", d.need]];
+    return `${i + 1}. ${line(d.company) || line(d.name) || r.sender}\n${r.last_message}\n${fields.map(([k, v]) => `${k}: ${line(v) || "not given"}`).join("\n")}`;
+  });
+  return {
+    subject: `Phone calls taken by the AI: ${rows.length} to follow up`,
+    text: `${notes.join("\n\n")}\n\nCollected by the automated phone assistant. Please call each client back and check the details before acting.`,
+  };
+}
+
+export async function sendMail(body) {
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(20_000),
+    body: JSON.stringify({ from: process.env.MAIL_FROM, ...body }),
+  });
+  if (!res.ok) throw new Error(`Resend ${res.status} ${(await res.text()).slice(0, 200)}`);
+}
+
+/** The team's daily email: AI calls that are new or changed since the last one. If it fails, they stay for tomorrow. */
+export async function sendCallNotes(sql) {
+  const [{ now }] = await sql`select now()::text as now`;
+  const rows = await sql`select * from leads where chat like 'aicall:%' and not is_test and (enquiry or follow_up)
+    and updated_at <= ${now}::timestamptz and (mailed_at is null or updated_at > mailed_at) order by updated_at`;
+  if (!rows.length) return 0;
+  await sendMail({ to: callMailTo(), ...callEmail(rows) });
+  await sql`update leads set mailed_at = ${now}::timestamptz where chat = any(${rows.map((r) => r.chat)})`;
+  return rows.length;
+}
+
+/** Constant-time check; an unset secret never matches. */
+export function secretOk(given, expected) {
+  if (!expected || typeof given !== "string") return false;
+  const h = (s) => createHash("sha256").update(s).digest();
+  return timingSafeEqual(h(given), h(expected));
+}
+
+/** The voice page and laptop use the voice password; the phone app uses its own service password. */
+export const voiceOk = (req) => ["x-voice-password", "x-api-key"].some((h) =>
+  secretOk(req.headers[h], process.env.VOICE_PASSWORD) || secretOk(req.headers[h], process.env.REPLY_SECRET));
+
+/** New non-empty values win; a blank never erases what the client already told us. */
+export function mergeDetails(old, fresh) {
+  const out = { ...old };
+  for (const f of FIELDS) {
+    const v = typeof fresh?.[f] === "string" ? fresh[f].trim().slice(0, 300) : "";
+    if (v) out[f] = v;
+  }
+  return out;
+}
+
+export const TIME_ZONE = process.env.TIME_ZONE || "UTC";
+export const localTime = (d) =>
+  new Date(d).toLocaleString("en-GB", { timeZone: TIME_ZONE, dateStyle: "medium", timeStyle: "short" });
+
+export async function buildWorkbook(rows) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Enquiries", { views: [{ state: "frozen", ySplit: 1 }] });
+  ws.columns = [
+    ["Last message at", 22], ["First contact", 22], ["Name", 20], ["WhatsApp name or number", 26], ["Company", 28],
+    ["City", 18], ["Service", 18], ["Preferred dates", 20], ["Callback number", 18],
+    ["What they need", 45], ["Last message", 50], ["Follow-up needed", 18],
+  ].map(([header, width]) => ({ header, width }));
+  ws.getRow(1).font = { bold: true };
+  for (const r of rows) {
+    const d = r.details ?? {};
+    ws.addRow([
+      localTime(r.updated_at), localTime(r.first_at), d.name ?? "", r.sender, d.company ?? "", d.city ?? "", d.service ?? "",
+      d.dates ?? "", d.callback ?? "", d.need ?? "", r.last_message, r.follow_up ? "Yes" : "No",
+    ]);
+  }
+  ws.autoFilter = "A1:L1";
+  for (const c of [10, 11]) ws.getColumn(c).alignment = { wrapText: true, vertical: "top" };
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}

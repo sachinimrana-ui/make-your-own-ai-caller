@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AI caller voice test</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 17px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 0 auto; padding: 1.5rem 1rem; }
+  h1 { font-size: 1.4rem; }
+  label { display: block; margin: 1rem 0 .25rem; }
+  input, select, button { font: inherit; padding: .7rem; width: 100%; box-sizing: border-box; }
+  button { margin-top: 1rem; cursor: pointer; }
+  #talk p { margin: .5rem 0; }
+</style>
+</head>
+<body>
+<h1>AI caller voice test</h1>
+<p>This is a practice call. Nothing you say here is saved for the team.</p>
+<form id="form">
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <label for="voice">Voice</label>
+  <select id="voice"><option value="nira">Nira (Hindi)</option><option value="aabha">Aabha (Indian English)</option></select>
+  <button id="start">Start call</button>
+</form>
+<button id="stop" hidden>End call</button>
+<p id="status" role="status"></p>
+<audio id="audio" autoplay></audio>
+<div id="talk"></div>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const LIMIT_MS = 5 * 60 * 1000; // a forgotten tab must not keep costing money
+let peer, mic, events, timer, last;
+
+function end(message) {
+  clearTimeout(timer);
+  mic?.getTracks().forEach((t) => t.stop());
+  peer?.close();
+  peer = mic = events = undefined;
+  $("form").hidden = false; $("stop").hidden = true; $("start").disabled = false;
+  $("status").textContent = message;
+}
+function hangUp(message) {
+  if (events?.readyState === "open") events.send(JSON.stringify({ type: "session.close" }));
+  setTimeout(() => end(message), 400);
+}
+function caption(who, text) {
+  if (last?.dataset.who !== who) {
+    last = document.createElement("p");
+    last.dataset.who = who;
+    const name = document.createElement("strong");
+    name.textContent = `${who}: `;
+    last.append(name);
+    $("talk").append(last);
+  }
+  last.append(text);
+}
+$("stop").onclick = () => hangUp("Call ended.");
+window.addEventListener("pagehide", () => events?.readyState === "open" && events.send(JSON.stringify({ type: "session.close" })));
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  $("start").disabled = true; $("talk").replaceChildren(); last = undefined;
+  $("status").textContent = "Connecting…";
+  try {
+    const call = peer = new RTCPeerConnection();
+    call.ontrack = ({ track }) => { $("audio").srcObject = new MediaStream([track]); };
+    call.onconnectionstatechange = () => { if (call === peer && call.connectionState === "failed") end("The connection was lost."); };
+    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    for (const track of mic.getAudioTracks()) call.addTrack(track, mic);
+    events = call.createDataChannel("oai-events");
+    events.onmessage = ({ data }) => {
+      const m = JSON.parse(data);
+      if (m.type === "session.started") {
+        $("status").textContent = "Connected. Please speak.";
+        $("form").hidden = true; $("stop").hidden = false;
+        timer = setTimeout(() => hangUp("Call ended at the 5-minute limit."), LIMIT_MS);
+      } else if (m.type === "session.input_transcript.delta") caption("You", m.delta);
+      else if (m.type === "session.output_transcript.delta") caption("AI", m.delta);
+      else if (m.type === "session.closed" && call === peer) end("Call ended.");
+      else if (m.type === "error") console.error(m);
+    };
+    await call.setLocalDescription(await call.createOffer());
+    if (call.iceGatheringState !== "complete") await new Promise((done) => {
+      setTimeout(done, 5000);
+      call.onicegatheringstatechange = () => call.iceGatheringState === "complete" && done();
+    });
+    const r = await fetch("/api/voice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Voice-Password": $("password").value.trim() },
+      body: JSON.stringify({ sdp: call.localDescription.sdp, voice: $("voice").value }),
+    });
+    const out = await r.json();
+    if (!r.ok) throw new Error(out.error);
+    await call.setRemoteDescription({ type: "answer", sdp: out.sdp });
+  } catch (err) {
+    end(err.name === "NotAllowedError" ? "Please allow the microphone, then try again." : err.message);
+  }
+};
+</script>
+</body>
+</html>

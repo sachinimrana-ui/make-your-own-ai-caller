@@ -1,0 +1,9 @@
+node_modules/
+out/
+*.apk
+*.jar
+*.keystore
+*.local
+.env*
+.vercel/
+*.log
