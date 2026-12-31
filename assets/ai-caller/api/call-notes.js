@@ -1,6 +1,6 @@
 // After the phone assistant takes a call: pulls out the details for the daily emails. The conversation itself is not stored.
 // GET lists the last 20 calls.
-import { FIELDS, callEmail, callLimit, db, ensureTables, localTime, mergeDetails, secretOk, sendMail, withinLimit } from "../lib/leads.js";
+import { FIELDS, SALES_FIELDS, callEmail, callLimit, db, ensureTables, localTime, mergeDetails, secretOk, sendMail, withinLimit } from "../lib/leads.js";
 
 const SCHEMA = {
   name: "call_notes",
@@ -14,6 +14,7 @@ const SCHEMA = {
       follow_up: { type: "boolean", description: "True if a person must act or call back; false for wrong numbers, sales calls, recordings and personal calls" },
       ...Object.fromEntries(FIELDS.map((f) => [f, { type: "string", description: `Caller's ${f}, only if they said it, in English letters; empty otherwise` }])),
       need: { type: "string", description: "What the caller needs, in one short English line; empty if nothing" },
+      ...SALES_FIELDS,
     },
   },
 };

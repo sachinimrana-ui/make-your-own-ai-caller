@@ -5,7 +5,12 @@ import ExcelJS from "exceljs";
 export const FALLBACK =
   `Thank you for your message. Our team will get back to you shortly.${process.env.OFFICE_PHONE ? ` For anything urgent, please call ${process.env.OFFICE_PHONE}.` : ""}`;
 
-export const FIELDS = ["name", "company", "city", "service", "dates", "callback", "need"];
+export const FIELDS = ["name", "company", "city", "service", "dates", "callback", "need", "score", "next_step"];
+/** How the AI fills the two sales fields; used for calls and WhatsApp. */
+export const SALES_FIELDS = {
+  score: { type: "string", enum: ["hot", "warm", "cold", ""], description: "hot: wants to buy or book now; warm: a real need but not decided; cold: only asking, or not a fit; empty if not a possible customer" },
+  next_step: { type: "string", description: "What the team should do next for this person, in one short English line; empty if nothing" },
+};
 
 export const db = () => neon(process.env.DATABASE_URL);
 
@@ -21,6 +26,9 @@ export async function ensureTables(sql) {
     id bigserial primary key, chat text not null, message text not null, reply text not null,
     at timestamptz not null default now())`;
   await sql`create index if not exists messages_chat on messages (chat, id desc)`;
+  await sql`create table if not exists approvals (
+    id uuid primary key default gen_random_uuid(), status text not null default 'pending', details jsonb not null,
+    at timestamptz not null default now(), decided_at timestamptz)`;
   await sql`create table if not exists ai_usage (day date not null, kind text not null, n int not null, primary key (day, kind))`;
 }
 
@@ -47,6 +55,7 @@ export async function deleteOld(sql) {
   await sql.transaction([
     sql`delete from messages where at < now() - make_interval(days => ${days}::int)`,
     sql`delete from leads where updated_at < now() - make_interval(days => ${days}::int)`,
+    sql`delete from approvals where at < now() - make_interval(days => ${days}::int)`,
     sql`delete from ai_usage where day < current_date - 90`,
   ]);
 }
@@ -60,7 +69,7 @@ export function callEmail(rows) {
   const notes = rows.map((r, i) => {
     const d = r.details ?? {};
     const fields = [["Name", d.name], ["Company", d.company], ["City", d.city], ["Service", d.service],
-      ["Preferred dates", d.dates], ["Called from", r.sender], ["Callback number", d.callback], ["What they need", d.need]];
+      ["Preferred dates", d.dates], ["Called from", r.sender], ["Callback number", d.callback], ["What they need", d.need], ["Lead", d.score], ["Next step", d.next_step]];
     return `${i + 1}. ${line(d.company) || line(d.name) || r.sender}\n${r.last_message}\n${fields.map(([k, v]) => `${k}: ${line(v) || "not given"}`).join("\n")}`;
   });
   return {
@@ -83,7 +92,7 @@ export async function sendMail(body) {
 export async function sendCallNotes(sql) {
   const [{ now }] = await sql`select now()::text as now`;
   const rows = await sql`select * from leads where chat like 'aicall:%' and not is_test and (enquiry or follow_up)
-    and updated_at <= ${now}::timestamptz and (mailed_at is null or updated_at > mailed_at) order by updated_at`;
+    and updated_at <= ${now}::timestamptz and (mailed_at is null or updated_at > mailed_at) order by (details->>'score' = 'hot') desc nulls last, updated_at`;
   if (!rows.length) return 0;
   await sendMail({ to: callMailTo(), ...callEmail(rows) });
   await sql`update leads set mailed_at = ${now}::timestamptz where chat = any(${rows.map((r) => r.chat)})`;
@@ -121,17 +130,17 @@ export async function buildWorkbook(rows) {
   ws.columns = [
     ["Last message at", 22], ["First contact", 22], ["Name", 20], ["WhatsApp name or number", 26], ["Company", 28],
     ["City", 18], ["Service", 18], ["Preferred dates", 20], ["Callback number", 18],
-    ["What they need", 45], ["Last message", 50], ["Follow-up needed", 18],
+    ["What they need", 45], ["Lead", 10], ["Next step", 40], ["Last message", 50], ["Follow-up needed", 18],
   ].map(([header, width]) => ({ header, width }));
   ws.getRow(1).font = { bold: true };
   for (const r of rows) {
     const d = r.details ?? {};
     ws.addRow([
       localTime(r.updated_at), localTime(r.first_at), d.name ?? "", r.sender, d.company ?? "", d.city ?? "", d.service ?? "",
-      d.dates ?? "", d.callback ?? "", d.need ?? "", r.last_message, r.follow_up ? "Yes" : "No",
+      d.dates ?? "", d.callback ?? "", d.need ?? "", d.score ?? "", d.next_step ?? "", r.last_message, r.follow_up ? "Yes" : "No",
     ]);
   }
-  ws.autoFilter = "A1:L1";
-  for (const c of [10, 11]) ws.getColumn(c).alignment = { wrapText: true, vertical: "top" };
+  ws.autoFilter = "A1:N1";
+  for (const c of [10, 12, 13]) ws.getColumn(c).alignment = { wrapText: true, vertical: "top" };
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

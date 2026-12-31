@@ -1,6 +1,6 @@
 // The phone app posts one WhatsApp message here; returns the reply and saves the enquiry.
 import { INSTRUCTIONS } from "../lib/instructions.js";
-import { FALLBACK, FIELDS, db, ensureTables, mergeDetails, replyLimit, secretOk, withinLimit } from "../lib/leads.js";
+import { FALLBACK, FIELDS, SALES_FIELDS, db, ensureTables, mergeDetails, replyLimit, secretOk, withinLimit } from "../lib/leads.js";
 
 const text = { type: "string" };
 const SCHEMA = {
@@ -16,6 +16,7 @@ const SCHEMA = {
       follow_up: { type: "boolean", description: "True if a person at the business must act or call back on a work matter, including requests from partners and colleagues; false for purely personal chat" },
       ...Object.fromEntries(FIELDS.map((f) => [f, { type: "string", description: `Client's ${f} exactly as they gave it; empty if not given` }])),
       need: { type: "string", description: "What this person needs now, in one short English line; empty if nothing" },
+      ...SALES_FIELDS,
     },
   },
 };

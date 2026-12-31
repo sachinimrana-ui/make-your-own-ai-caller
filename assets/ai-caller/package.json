@@ -8,5 +8,8 @@
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
     "exceljs": "^4.4.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4"
   }
 }

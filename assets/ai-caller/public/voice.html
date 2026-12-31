@@ -17,7 +17,7 @@
 </head>
 <body>
 <h1>AI caller voice test</h1>
-<p>This is a practice call. Nothing you say here is saved for the team.</p>
+<p>This is a practice call. Nothing you say here is saved, but if you book something the owner really gets the request.</p>
 <form id="form">
   <label for="password">Password</label>
   <input id="password" type="password" autocomplete="current-password" required>
@@ -46,6 +46,39 @@ function hangUp(message) {
   if (events?.readyState === "open") events.send(JSON.stringify({ type: "session.close" }));
   setTimeout(() => end(message), 400);
 }
+const OWNER_MS = 30_000;
+const api = async (body) => {
+  const r = await fetch("/api/approval", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Voice-Password": $("password").value.trim() },
+    body: JSON.stringify(body),
+  });
+  const out = await r.json();
+  if (!r.ok) throw new Error(out.error);
+  return out;
+};
+/** Waits for the owner's tap. Anything but a clear yes or no comes back as "nothing agreed". */
+async function askOwner(args) {
+  try {
+    const { id } = await api({ request: JSON.parse(args), caller: window.caller ?? "" });
+    const until = Date.now() + OWNER_MS;
+    let answer;
+    do {
+      await new Promise((done) => setTimeout(done, 1500));
+      answer = await api({ id }).catch(() => ({ status: "pending" })); // one lost check must not lose the answer
+    } while (answer.status === "pending" && Date.now() < until);
+    if (answer.status === "pending") answer = await api({ id, close: true });
+    return ["approved", "rejected"].includes(answer.status) ? answer : { status: "no_answer" };
+  } catch (err) {
+    return { status: "error", reason: err.message };
+  }
+}
+async function runTool(line, item) {
+  const output = item.name === "ask_owner" ? await askOwner(item.arguments) : { status: "error", reason: "unknown tool" };
+  if (line.readyState !== "open") return; // the caller has gone
+  line.send(JSON.stringify({ type: "response.item.create", item: { type: "function_call_output", call_id: item.call_id, output: JSON.stringify(output) } }));
+  line.send(JSON.stringify({ type: "response.create" }));
+}
 function caption(who, text) {
   if (last?.dataset.who !== who) {
     last = document.createElement("p");
@@ -70,7 +103,8 @@ $("form").onsubmit = async (e) => {
     mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     for (const track of mic.getAudioTracks()) call.addTrack(track, mic);
     events = call.createDataChannel("oai-events");
-    events.onmessage = ({ data }) => {
+    const line = events;
+    line.onmessage = ({ data }) => {
       const m = JSON.parse(data);
       if (m.type === "session.started") {
         $("status").textContent = "Connected. Please speak.";
@@ -78,6 +112,7 @@ $("form").onsubmit = async (e) => {
         timer = setTimeout(() => hangUp("Call ended at the 5-minute limit."), LIMIT_MS);
       } else if (m.type === "session.input_transcript.delta") caption("You", m.delta);
       else if (m.type === "session.output_transcript.delta") caption("AI", m.delta);
+      else if (m.type === "response.event" && m.event?.type === "response.output_item.done" && m.event.item?.type === "function_call") runTool(line, m.event.item);
       else if (m.type === "session.closed" && call === peer) end("Call ended.");
       else if (m.type === "error") console.error(m);
     };

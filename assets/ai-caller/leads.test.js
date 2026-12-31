@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { buildWorkbook, deleteOld, mergeDetails, secretOk, withinLimit } from "./lib/leads.js";
 import { VOICE_GREETING } from "./lib/instructions.js";
 import callNotes from "./api/call-notes.js";
@@ -54,7 +54,7 @@ test("workbook opens, uses the set time zone and keeps formula-like text as text
   const r = wb.getWorksheet("Enquiries").getRow(2);
   assert.match(String(r.getCell(1).value), /30 Dec 2026.*13:30/);
   assert.equal(r.getCell(3).value, "=1+1");
-  assert.equal(r.getCell(12).value, "Yes");
+  assert.equal(r.getCell(14).value, "Yes");
 });
 
 test("call email lists every call with its details", async () => {
@@ -90,7 +90,7 @@ test("old data: a wrong setting falls back to 90 days, never to deleting everyth
     const sql = (parts, ...v) => seen.push(...v);
     sql.transaction = async () => {};
     await deleteOld(sql);
-    assert.deepEqual(seen, [days, days]);
+    assert.deepEqual(seen, [days, days, days]);
   }
 });
 
@@ -100,3 +100,6 @@ test("the launcher looks for the same script it starts", () => {
 });
 
 test("the greeting tells callers they speak to an automated assistant", () => assert.match(VOICE_GREETING, /automated assistant/));
+
+test("only the voice page is in the public folder, so Vercel never serves the instructions or prices", () =>
+  assert.deepEqual(readdirSync(new URL("./public", import.meta.url)), ["voice.html"]));
